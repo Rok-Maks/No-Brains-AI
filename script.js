@@ -25,10 +25,16 @@ function clamp(num, min=0, max){
     return Math.min(Math.max(num, min), max);   
 }
 function addLoader(){
+    const text = 'Loading...'
+    const delay = 0.12
     const loadingDiv = document.createElement('div');
     loadingDiv.style.marginBottom = "10px"
     loadingDiv.className = 'loader';
-    loadingDiv.innerHTML = '<b>Loading<span class="dot">.</span><span class="dot">.</span><span class="dot">.</span></b>'
+    for (let i = 0; i<text.length; i++){
+        let char = text[i]
+        loadingDiv.insertAdjacentHTML('beforeend', `<b><span class='dot' style="animation-delay: ${0+delay*i}s;">${char}</span></b>`)
+    }
+    // loadingDiv.innerHTML = '<b>Loading<span class="dot">.</span><span class="dot">.</span><span class="dot">.</span></b>'
     chatWindow.append(loadingDiv);
     return loadingDiv
 }
@@ -393,7 +399,7 @@ async function sendMessage() {
     if (userFiles && userFiles.length > 0){
         messageContainer.style.paddingTop = "120px"
         messageFileContainer.style.display = 'flex'
-        for (i = 0; i < userFiles.length; i++){
+        for (let i = 0; i < userFiles.length; i++){
             let template = document.getElementById("file-template").content.cloneNode(true)
             let fileDiv = template.querySelector('.file');
             let button = template.querySelector('.remove-file-btn')
@@ -753,7 +759,7 @@ function loadFile(file){
 //File Input Button
 inputFileBtn.addEventListener('change', () => {
     const selectedFiles = inputFileBtn.files;
-    for (i = 0;  i < selectedFiles.length; i++){
+    for (let i = 0;  i < selectedFiles.length; i++){
         loadFile(selectedFiles[i])
     }
 })
