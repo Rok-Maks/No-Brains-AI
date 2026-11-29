@@ -384,7 +384,8 @@ async function sendMessage() {
     let messageFileContainer = messageBox.querySelector(".message-file-container")
     let messageFileWrapper = messageFileContainer.querySelector(".message-file-wrapper")
 
-    textBox.append(text)
+    textBox.innerHTML = text
+    console.log(text)
     chatWindow.append(messageBox) 
     userInput.value = '';
     userInput.rows = 1
