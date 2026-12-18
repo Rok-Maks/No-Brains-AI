@@ -2,10 +2,10 @@
 import { setLastMessage } from "./globalVars.js"
 
 
-export function turnToTextField(textBox, text=null) {
+export function turnToTextField(textBox, text = null) {
     //Get text from textBox
     let message_text = text || textBox.innerText
-            
+
     //Hide message text
     textBox.innerText = ""
 
@@ -23,57 +23,83 @@ export function turnToTextField(textBox, text=null) {
 const fileData = new WeakMap();
 export function fitText(element) {
     if (!fileData.get(element)) fileData.set(element, element.innerHTML);
-    
+
     let text = fileData.get(element)
     let dotIndex = text.lastIndexOf('.');
-    const partA = text.slice(0, dotIndex-1);
-    const partB = text.slice(dotIndex-1);
+    const partA = text.slice(0, dotIndex - 1);
+    const partB = text.slice(dotIndex - 1);
     var i = 1;
-    while (element.scrollWidth > element.parentElement.clientWidth)
-    {
-        element.innerHTML = partA.slice(0,-i) + "..." + partB;
+    while (element.scrollWidth > element.parentElement.clientWidth) {
+        element.innerHTML = partA.slice(0, -i) + "..." + partB;
         i++;
     }
 }
 
-export function updateCounter(oldMsg, newMsg, navigationDiv){
+let classWhteList = ['navigation-buttons', 'loader']
+export function renderLoading(message) {
+    let loader = message.obj.querySelector('.loader')
+    if (message.loading) {
+        for (let child of message.obj.children) {
+            if (!classWhteList.includes(child.className)) {
+                child.style.display = 'none'
+                if (loader) loader.style.removeProperty('display');
+            }
+        }
+    }
+    else {
+        for (let child of message.obj.children) {
+            if (!classWhteList.includes(child.className)) {
+                child.style.removeProperty('display');
+                if (loader) loader.style.display = 'none'
+            }
+        }
+    }
+}
+
+export function updateCounter(oldMsg, newMsg, navigationDiv) {
     let counter = navigationDiv.querySelector('.counter')
     let previous = navigationDiv.querySelector('.previous')
     let next = navigationDiv.querySelector('.next')
-    if (newMsg.previousMessage.nextMessage.length > 1){
-        let messageIndex = newMsg.previousMessage.nextMessage.indexOf(newMsg)
-        counter.innerHTML = (messageIndex+1) + "/" + newMsg.previousMessage.nextMessage.length
+
+    let currentMessage = newMsg.previousMessage.currentNextMessage
+    renderLoading(currentMessage)
+
+    let messageStack = currentMessage.previousMessage.nextMessage
+    if (messageStack.length > 1) {
+        let messageIndex = messageStack.indexOf(currentMessage)
+        counter.innerHTML = (messageIndex + 1) + "/" + messageStack.length
         previous.style.visibility = 'visible'
         next.style.visibility = 'visible'
-        if (messageIndex === 0){
+        if (messageIndex === 0) {
             previous.style.visibility = 'hidden'
         }
-        else if(messageIndex === newMsg.previousMessage.nextMessage.length-1){
+        else if (messageIndex === messageStack.length - 1) {
             next.style.visibility = 'hidden'
         }
         navigationDiv.style.visibility = 'visible'
     }
-    else{
+    else {
         navigationDiv.style.visibility = 'hidden'
     }
 
-    if (newMsg.nextMessage.length > 0){
-        let nextMessage = newMsg.currentNextMessage || newMsg.nextMessage[0]
-        while (true){
+    if (currentMessage.nextMessage.length > 0) {
+        let nextMessage = currentMessage.currentNextMessage || currentMessage.nextMessage[0]
+        while (true) {
             nextMessage.obj.style.display = 'flex'
+            renderLoading(nextMessage)
             if (nextMessage.nextMessage.length == 0) break
             nextMessage = nextMessage.currentNextMessage || nextMessage.nextMessage[0]
         }
         setLastMessage(nextMessage)
     }
-    else{
-        setLastMessage(newMsg)
+    else {
+        setLastMessage(currentMessage)
     }
 
-    if (oldMsg && oldMsg.nextMessage){
+    if (oldMsg && oldMsg.nextMessage) {
         let nextMessage = oldMsg.currentNextMessage || oldMsg.nextMessage[0]
-        while (nextMessage){
-            if (nextMessage.obj){
+        while (nextMessage) {
+            if (nextMessage.obj) {
                 nextMessage.obj.style.display = 'none'
             }
             if (!nextMessage.nextMessage) break

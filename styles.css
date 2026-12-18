@@ -593,6 +593,9 @@ code {
     transition: transform .2s ease-in-out, visibility .2s;
 }
 
+.loader{
+    margin-bottom: 10px
+}
 
 .loader .dot{
     display: inline-block;

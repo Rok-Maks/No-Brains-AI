@@ -1,10 +1,17 @@
 //Imports
-import { updateCounter, turnToTextField, switchMessage } from "./complexUtils.js";
+import { updateCounter, turnToTextField, switchMessage, renderLoading } from "./complexUtils.js";
 import { setLastMessage, editEvents } from "./globalVars.js";
 
 //Elements
 const chatWindow = document.getElementById('chat-window');
 const aiMsgTmp = document.getElementById('ai-message-template');
+
+//Variables
+let navigation_HTML = `
+<button class="previous"><b>&#10094;</b></button>
+<p class="counter">1/2</p>
+<button class="next"><b>&#10095;</b></button>
+`
 
 //Class
 class AIMessage {
@@ -13,6 +20,7 @@ class AIMessage {
         this.text = text
         this.rawText = rawText
         this.nextMessage = []
+        this.loading = false
     }
 
     async edit(newText) {
@@ -44,13 +52,11 @@ function addLoader() {
     const text = 'Loading...'
     const delay = 0.12
     const loadingDiv = document.createElement('div');
-    loadingDiv.style.marginBottom = "10px"
     loadingDiv.className = 'loader';
     for (let i = 0; i < text.length; i++) {
         let char = text[i]
         loadingDiv.insertAdjacentHTML('beforeend', `<b><span class='dot' style="animation-delay: ${0 + delay * i}s;">${char}</span></b>`)
     }
-    // loadingDiv.innerHTML = '<b>Loading<span class="dot">.</span><span class="dot">.</span><span class="dot">.</span></b>'
     chatWindow.append(loadingDiv);
     return loadingDiv
 }
@@ -112,6 +118,21 @@ async function rerollMessage(ai_response, textBox, navigationDiv) {
         return
     }
 
+    let newMessage = ai_response.clone()
+    newMessage.nextMessage = []
+    newMessage.loading = true
+    let oldMessage = newMessage.previousMessage.currentNextMessage
+    newMessage.previousMessage.nextMessage.push(newMessage)
+    newMessage.previousMessage.currentNextMessage = newMessage
+    updateCounter(oldMessage, newMessage, navigationDiv)
+
+    let loading_container = newMessage.obj
+    renderLoading(newMessage)
+    let loader = addLoader()
+    loading_container.insertAdjacentElement('beforeend', loader)
+
+    await new Promise((r) => setTimeout(r, 2 * 1000))
+
     let response = await fetch(`http://127.0.0.1:5000/api/chat/reroll/${ai_response.id}`, {
         method: 'POST'
     });
@@ -124,16 +145,17 @@ async function rerollMessage(ai_response, textBox, navigationDiv) {
     let reply = marked.parse(data.reply).trim()
     let newId = data.newId
 
-    textBox.innerHTML = reply;
-    let newMessage = ai_response.clone()
-    newMessage.nextMessage = []
     newMessage.text = reply
     newMessage.rawText = data.reply
     newMessage.id = newId
-    let oldMessage = newMessage.previousMessage.currentNextMessage
-    newMessage.previousMessage.nextMessage.push(newMessage)
-    newMessage.previousMessage.currentNextMessage = newMessage
-    setLastMessage(newMessage)
+    newMessage.loading = false
+    loader.remove()
+
+    if (newMessage.previousMessage.currentNextMessage === newMessage) {
+        renderLoading(newMessage)
+        textBox.innerHTML = reply;
+    }
+    // setLastMessage(newMessage)
     updateCounter(oldMessage, newMessage, navigationDiv)
 }
 
@@ -147,7 +169,7 @@ export async function requestAi(formData) {
             method: 'POST',
             body: formData
         });
-        if (!response.ok){
+        if (!response.ok) {
             return [false, response]
             // throw new Error(response.statusText, response.status)
         }
@@ -179,10 +201,10 @@ export async function requestAi(formData) {
             reroll.addEventListener('click', () => rerollMessage(ai_response, textBox, navigationDiv))
             //Previous Message
             let previous = navigationDiv.querySelector('.previous')
-            previous.addEventListener('click', (event) => {switchMessage(-1, textBox, ai_response, editEvents, navigationDiv)})
+            previous.addEventListener('click', (event) => { switchMessage(-1, textBox, ai_response, editEvents, navigationDiv) })
             //Next Message
             let next = navigationDiv.querySelector('.next')
-            next.addEventListener('click', (event) => {switchMessage(1, textBox, ai_response, editEvents, navigationDiv)})
+            next.addEventListener('click', (event) => { switchMessage(1, textBox, ai_response, editEvents, navigationDiv) })
 
             chatWindow.append(template);
             chatWindow.scrollTop = chatWindow.scrollHeight;
@@ -193,7 +215,7 @@ export async function requestAi(formData) {
             return [data, '']
         }
     }
-    catch(err){
+    catch (err) {
         console.error(err)
         return [false, err]
     }

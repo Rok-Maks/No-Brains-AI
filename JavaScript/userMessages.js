@@ -439,7 +439,7 @@ async function sendMessage() {
         }
     }
     catch (err) {
-        throw new Error(err)
+        console.log(err)
     }
     finally {
         isSending = false
