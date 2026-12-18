@@ -14,6 +14,9 @@ const filesContainer = document.getElementById("files-container")
 //Templates
 const userMsgTmp = document.getElementById('user-message-template');
 
+//Variables
+let isSending = false
+
 //Class
 class UserMessage {
     constructor(obj, text = "", files) {
@@ -72,10 +75,18 @@ class UserMessage {
 
 
 //Functions
-function checkHasInput(text = undefined, userFiles = undefined){
+function checkHasInput(text = undefined, userFiles = undefined) {
     text = text || userInput.value.trim()
     userFiles = userFiles || getUserFiles()
     return ((userFiles.length > 0) || !!text)
+}
+
+function syncSendButtonState() {
+    const hasInput = checkHasInput();
+    const canSend = hasInput && !isSending;
+
+    sendBtn.dataset.active = String(canSend);
+    sendBtn.disabled = !canSend; // додатково блокує клік і Enter на кнопці
 }
 
 function displayFiles(userFiles, messageContainer, messageFileContainer, messageFileWrapper) {
@@ -283,140 +294,157 @@ async function sendMessage() {
     let userFiles = getUserFiles()
     const text = userInput.value.trim();
     if (!checkHasInput(userFiles, text)) return; // don't send if field is empty and no files attached
-
-    // 1. Display user messgae in the chat window
-    let messageBox = userMsgTmp.content.cloneNode(true);
-    let messageContainer = messageBox.querySelector('.user-message');
-    let textBox = messageContainer.querySelector('.chat-message')
-    let navigationDiv = messageContainer.querySelector('.navigation-buttons')
-    let messageFileContainer = messageBox.querySelector(".message-file-container")
-    let messageFileWrapper = messageFileContainer.querySelector(".message-file-wrapper")
-
-    textBox.innerHTML = text
-    console.log(text)
-    chatWindow.append(messageBox)
-    userInput.value = '';
-    userInput.rows = 1
-    chatWindow.scrollTop = chatWindow.scrollHeight; // Scroll to the bottom
-    sendBtn.dataset.active = "false";
-
-    Array.from(filesContainer.getElementsByClassName('file')).map(node => node.remove());
-    filesContainer.style.display = "none"
-
-    let formData = new FormData() //a flat key-value Json container that also accepts binary stuff (aka files)
-    formData.append('message', text)
-    if (userFiles && userFiles.length > 0) { displayFiles(userFiles, messageContainer, messageFileContainer, messageFileWrapper) }
-    userFiles.forEach((file) => { formData.append("files", file); })
-
-    let parentMessage = getLastMessage()
-    if (parentMessage) {
-        formData.append('parentId', parentMessage.id)
-    }
-    let message_Obj = new UserMessage(messageContainer, text, formData.getAll('files'))
-
-    if (parentMessage != undefined) {
-        message_Obj.previousMessage = parentMessage
-        parentMessage.nextMessage.push(message_Obj)
-        parentMessage.currentNextMessage = message_Obj
-    }
-    else {
-        let previousMessage = new UserMessage("", undefined, undefined)
-        previousMessage.currentNextMessage = message_Obj
-        previousMessage.nextMessage.push(message_Obj)
-        message_Obj.previousMessage = previousMessage
+    if (isSending) {
+        console.log("wait a bit, woudn`t ya?")
+        return
     }
 
-    //Edit Button Handler (user)
-    let editBtn = messageContainer.querySelector('.edit');
-    editBtn.addEventListener('click', (event) => {
-        let filesToAdd = []
-        editBtn.style.display = "none"
-        let text_field = turnToTextField(message_Obj.obj.querySelector(".chat-message"))
-        let currentMessage = message_Obj.previousMessage.currentNextMessage
-        editEvents.dispatchEvent(new CustomEvent('stopEdit', { detail: { obj: message_Obj } }))
+    isSending = true
+    syncSendButtonState()
 
-        //Remove file on delete button press
-        let removeFile = (e) => removeFileWrapper(e, messageFileContainer, messageContainer)
-        //Stop edit if any other edit is started
-        function stopEdit(event = undefined) {
-            if (!(event && event.detail.obj === message_Obj)) {
-                editEvents.removeEventListener('stopEdit', stopEdit)
-                hideTextBox(textBox, currentMessage, text_field, editBtn)
-                dismissFileEdits(messageFileContainer, currentMessage, messageContainer, removeFile)
-                hideFileBox(messageFileContainer, messageContainer)
-            }
+    try {
+        // 1. Display user messgae in the chat window
+        let messageBox = userMsgTmp.content.cloneNode(true);
+        let messageContainer = messageBox.querySelector('.user-message');
+        let textBox = messageContainer.querySelector('.chat-message')
+        let navigationDiv = messageContainer.querySelector('.navigation-buttons')
+        let messageFileContainer = messageBox.querySelector(".message-file-container")
+        let messageFileWrapper = messageFileContainer.querySelector(".message-file-wrapper")
+
+        textBox.innerHTML = text
+        console.log(text)
+        chatWindow.append(messageBox)
+        userInput.value = '';
+        userInput.rows = 1
+        chatWindow.scrollTop = chatWindow.scrollHeight; // Scroll to the bottom
+        sendBtn.dataset.active = "false";
+
+        Array.from(filesContainer.getElementsByClassName('file')).map(node => node.remove());
+        filesContainer.style.display = "none"
+
+        let formData = new FormData() //a flat key-value Json container that also accepts binary stuff (aka files)
+        formData.append('message', text)
+        if (userFiles && userFiles.length > 0) { displayFiles(userFiles, messageContainer, messageFileContainer, messageFileWrapper) }
+        userFiles.forEach((file) => { formData.append("files", file); })
+
+        let parentMessage = getLastMessage()
+        if (parentMessage) {
+            formData.append('parentId', parentMessage.id)
         }
+        let message_Obj = new UserMessage(messageContainer, text, formData.getAll('files'))
 
-        //Show and add listener to delete buttons on files
-        showDltBtns(messageFileContainer, removeFile)
-
-        //File Pasting
-        text_field.addEventListener("paste", (e) => pasteFiles(e, messageContainer, messageFileContainer, messageFileWrapper, filesToAdd))
-
-        // Enter || escape conntection
-        text_field.addEventListener('keydown', async (event) => {
-            if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Escape') {
-                event.preventDefault();
-                let files = filesToAdd.length | Array.from(messageFileWrapper.children).some(node => node.style.display !== "none")
-                if (!text_field.value.trim() && !files && event.key !== 'Escape') return;
-                editEvents.removeEventListener('stopEdit', stopEdit)
-                currentMessage = await finish_edit(event.key, event.ctrlKey, messageFileContainer, text_field, currentMessage, navigationDiv, removeFile, filesToAdd)
-                stopEdit()
-            }
-        })
-        editEvents.addEventListener('stopEdit', stopEdit)
-    })
-
-    //Previous Message
-    let previous = navigationDiv.querySelector('.previous')
-    previous.addEventListener('click', (event) => { switchMessage(-1, textBox, message_Obj, editEvents, navigationDiv) })
-    //Next Message
-    let next = navigationDiv.querySelector('.next')
-    next.addEventListener('click', (event) => { switchMessage(1, textBox, message_Obj, editEvents, navigationDiv) })
-
-    // 2. Fetch requesrt to Python-backend (PROMPT)
-    let [data, ai_response] = await requestAi(formData)
-    if (!data) throw showError(ai_response)
-    console.log(data)
-    if (!data.error) {
-        //Assign user message ID
-        if (data.userMessageId !== undefined) {
-            message_Obj.id = data.userMessageId
-            message_Obj.nextMessage.push(ai_response)
-            message_Obj.currentNextMessage = ai_response
+        if (parentMessage != undefined) {
+            message_Obj.previousMessage = parentMessage
+            parentMessage.nextMessage.push(message_Obj)
+            parentMessage.currentNextMessage = message_Obj
         }
         else {
-            console.error("No id given to user message ", data.userMessageId, data)
+            let previousMessage = new UserMessage("", undefined, undefined)
+            previousMessage.currentNextMessage = message_Obj
+            previousMessage.nextMessage.push(message_Obj)
+            message_Obj.previousMessage = previousMessage
         }
 
-        //Assign ai response ID
-        if (data.aiMessageId !== undefined) {
-            if (message_Obj.obj.style.display === 'none') {
-                ai_response.obj.style.display = 'none'
+        //Edit Button Handler (user)
+        let editBtn = messageContainer.querySelector('.edit');
+        editBtn.addEventListener('click', (event) => {
+            let filesToAdd = []
+            editBtn.style.display = "none"
+            let text_field = turnToTextField(message_Obj.obj.querySelector(".chat-message"))
+            let currentMessage = message_Obj.previousMessage.currentNextMessage
+            editEvents.dispatchEvent(new CustomEvent('stopEdit', { detail: { obj: message_Obj } }))
+
+            //Remove file on delete button press
+            let removeFile = (e) => removeFileWrapper(e, messageFileContainer, messageContainer)
+            //Stop edit if any other edit is started
+            function stopEdit(event = undefined) {
+                if (!(event && event.detail.obj === message_Obj)) {
+                    editEvents.removeEventListener('stopEdit', stopEdit)
+                    hideTextBox(textBox, currentMessage, text_field, editBtn)
+                    dismissFileEdits(messageFileContainer, currentMessage, messageContainer, removeFile)
+                    hideFileBox(messageFileContainer, messageContainer)
+                }
+            }
+
+            //Show and add listener to delete buttons on files
+            showDltBtns(messageFileContainer, removeFile)
+
+            //File Pasting
+            text_field.addEventListener("paste", (e) => pasteFiles(e, messageContainer, messageFileContainer, messageFileWrapper, filesToAdd))
+
+            // Enter || escape conntection
+            text_field.addEventListener('keydown', async (event) => {
+                if ((event.key === 'Enter' && !event.shiftKey) || event.key === 'Escape') {
+                    event.preventDefault();
+                    let files = filesToAdd.length | Array.from(messageFileWrapper.children).some(node => node.style.display !== "none")
+                    if (!text_field.value.trim() && !files && event.key !== 'Escape') return;
+                    editEvents.removeEventListener('stopEdit', stopEdit)
+                    currentMessage = await finish_edit(event.key, event.ctrlKey, messageFileContainer, text_field, currentMessage, navigationDiv, removeFile, filesToAdd)
+                    stopEdit()
+                }
+            })
+            editEvents.addEventListener('stopEdit', stopEdit)
+        })
+
+        //Previous Message
+        let previous = navigationDiv.querySelector('.previous')
+        previous.addEventListener('click', (event) => { switchMessage(-1, textBox, message_Obj, editEvents, navigationDiv) })
+        //Next Message
+        let next = navigationDiv.querySelector('.next')
+        next.addEventListener('click', (event) => { switchMessage(1, textBox, message_Obj, editEvents, navigationDiv) })
+
+        // 2. Fetch requesrt to Python-backend (PROMPT)
+        let [data, ai_response] = await requestAi(formData)
+        if (!data) throw showError(ai_response)
+        console.log(data)
+        if (!data.error) {
+            //Assign user message ID
+            if (data.userMessageId !== undefined) {
+                message_Obj.id = data.userMessageId
+                message_Obj.nextMessage.push(ai_response)
+                message_Obj.currentNextMessage = ai_response
             }
             else {
-                setLastMessage(ai_response)
+                console.error("No id given to user message ", data.userMessageId, data)
             }
-            ai_response.id = data.aiMessageId
-            ai_response.previousMessage = message_Obj
-        }
-        else
-            console.error("No id given to AI message ", data)
-    }
-    else {
-        console.log(data.error)
-        messageContainer.remove()
-        messageBox = undefined
-        messageContainer = undefined
-        textBox = undefined
-        editBtn = undefined
-        navigationDiv = undefined
-        previous = undefined
-        next = undefined
-        message_Obj = undefined
-    }
 
-    clearUserFiles()
+            //Assign ai response ID
+            if (data.aiMessageId !== undefined) {
+                if (message_Obj.obj.style.display === 'none') {
+                    ai_response.obj.style.display = 'none'
+                }
+                else {
+                    setLastMessage(ai_response)
+                }
+                ai_response.id = data.aiMessageId
+                ai_response.previousMessage = message_Obj
+            }
+            else {
+                console.error("No id given to AI message ", data)
+            }
+
+            clearUserFiles()
+        }
+        else {
+            console.log(data.error)
+            messageContainer.remove()
+            messageBox = undefined
+            messageContainer = undefined
+            textBox = undefined
+            editBtn = undefined
+            navigationDiv = undefined
+            previous = undefined
+            next = undefined
+            message_Obj = undefined
+        }
+    }
+    catch (err) {
+        throw new Error(err)
+    }
+    finally {
+        isSending = false
+        syncSendButtonState()
+    }
 }
 
 sendBtn.addEventListener('click', sendMessage);
@@ -439,7 +467,7 @@ function adjustInputSize() {
 }
 userInput.addEventListener('input', event => {
     adjustInputSize()
-    sendBtn.dataset.active = String(checkHasInput())
+    syncSendButtonState()
 });
 
 
