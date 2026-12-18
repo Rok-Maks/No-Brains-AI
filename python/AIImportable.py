@@ -217,7 +217,7 @@ def simple_prompt(lastMsgId, userMessageId):
     response = ollama.chat(
         model=model,
         messages=history,
-        tools=model_tools,
+        tools="Tools" in capabilities[model] and model_tools or None,
         options=model_options,
     )
 
