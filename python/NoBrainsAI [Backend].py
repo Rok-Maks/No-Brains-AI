@@ -1,13 +1,14 @@
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, send_from_directory
 from flask_cors import CORS
-from setuptools.wheel import unpack
-from sympy.parsing.sympy_parser import null
-
+from pathlib import Path
 from AIImportable import promptAI, clearHistory, editMessage, rerollMessage, set_settings
+
+BASE_DIR = Path(__file__).resolve().parent
+FRONTEND_DIR = BASE_DIR.parent
 
 rerollDebounce = {}
 promtDebounce = {}
-app = Flask(__name__)
+app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
 CORS(app)
 IMAGEFORMATS = ['.png', '.jpg', '.jpeg', '.webp']
 OTHERFORMATS = [
@@ -48,6 +49,9 @@ def getFromData(data):
 def get_ai_response(user_text, images = None, parentId = None):
     return promptAI(user_text, images, [], parentId = parentId)
 
+@app.route('/', methods=['GET'])
+def home():
+    return send_from_directory('C:/Users/rokro/No Brains AI', 'index.html')
 
 @app.route('/api/chat/prompt', methods=['POST'])
 def prompt():
@@ -55,13 +59,21 @@ def prompt():
     parentId = data.get('parentId', None)
     if parentId not in promtDebounce.keys():
         promtDebounce[parentId] = True
-        # print("Data: ", data)
-        user_message,images  = getFromData(data)
-        ai_reply, userMessageId, aiMessageId, sys_msg_ids = get_ai_response(user_message, images, parentId)
-        print(ai_reply)
-        ai_reply = "<b>AI:</b> " + ai_reply
-        promtDebounce.pop(parentId)
-        return jsonify({'reply': ai_reply, 'userMessageId': userMessageId, 'aiMessageId': aiMessageId, 'sys_msg_ids': sys_msg_ids})
+        try:
+            # print("Data: ", data)
+            user_message,images  = getFromData(data)
+            response = get_ai_response(user_message, images, parentId)
+            if not response:
+                jsonify({'error': 'received an empty request'})
+            ai_reply, userMessageId, aiMessageId, sys_msg_ids = response
+            print(ai_reply)
+            ai_reply = "<b>AI:</b> " + ai_reply
+            return jsonify({'reply': ai_reply, 'userMessageId': userMessageId, 'aiMessageId': aiMessageId, 'sys_msg_ids': sys_msg_ids})
+        except Exception as err:
+            raise
+            # return jsonify({'error': str(err)})
+        finally:
+            promtDebounce.pop(parentId)
     else:
         return jsonify({'error': 'wait a bit, woudn`t ya?'})
 

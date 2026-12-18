@@ -225,6 +225,10 @@ button {
     outline: none;
     field-sizing: content;
     min-width: 3ch;
+    overflow-wrap: break-word;
+    white-space: pre-line;
+    max-width: 100%;
+    font-size: 1rem;
 }
 
 .message-container:hover :is(.navigation-buttons, .action-buttons) :is(button, p) {
@@ -309,15 +313,17 @@ button:is(.next, .previous) {
     background-color: transparent;
     position: relative;
     display: var(--hovering-buttons);
-    min-width: 40%;
+    
 }
 
 .message-container.user-message {
     justify-content: right;
+    min-width: 25%;
 }
 
 .message-container.ai-answer {
     justify-content: left;
+    min-width: 35%;
 }
 
 .chat-message {
